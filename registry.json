@@ -95,7 +95,7 @@
     {
       "date": "2026-11-29",
       "title": "收录站点变动",
-      "content": "【变动】\n有签到：\n萨摩耶耶（签到搬到网站内）\n\nAinzy：付费站→限制签到（进群绑定并充值任意金额开启签到）\n\n【新增】\n付费站：cccccc、荔枝\n公益站：未完\n有签到：HopLoom、大胃王、猫薄荷\n\n【删除】\n有签到：信心花舍（闭站）",
+      "content": "【变动】\n有签到：\n萨摩耶耶（签到搬到网站内）\n\nAinzy：付费站→限制签到（进群绑定并充值任意金额开启签到）\n\n星期五换网址，已更新\n\n【新增】\n付费站：cccccc、荔枝\n公益站：未完\n有签到：HopLoom、大胃王、猫薄荷\n\n【删除】\n有签到：信心花舍（闭站）",
       "isPinned": false
     }
   ],
@@ -921,7 +921,7 @@
     {
       "id": "l15",
       "name": "星期五",
-      "invite": "https://api.fri5.top/sign-up?aff=EExf",
+      "invite": "https://cn.fri5.top/sign-up?aff=EExf",
       "group": "限制签到",
       "tags": [
         "试吃",
