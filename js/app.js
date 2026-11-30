@@ -46,7 +46,7 @@ const state = {
 };
 
 let currentSettingsTemp = null;
-const APP_VERSION = "v1.2.3"; // 👈 App 当前版本号
+const APP_VERSION = "v1.2.3";
 
 function uid() { return "s_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function todayStr() { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
@@ -106,16 +106,12 @@ async function init() {
   updateFilterUI(); updateRegFilterUI(); updateModelFilterUI(); bindEvents();
   updateNoticeBadge();
 
-  // 启动时检查公告更新
   fetchLatestRegistry(false);
-  // 延迟 2 秒检查 App 更新，避免影响界面渲染
   setTimeout(checkAppUpdate, 2000);
 }
 
-// 👇 智能检查 App 版本更新（代码中彻底抹除测试版痕迹）
 async function checkAppUpdate(isManual = false) {
   try {
-    // 永远只查正式仓库的更新
     const repoOwner = 'moonlight-72'; 
     const repoName = 'API-warehouse';
 
@@ -125,7 +121,7 @@ async function checkAppUpdate(isManual = false) {
       return;
     }
     const data = await res.json();
-    const latestVersion = data.tag_name; // 比如 "v1.2.4"
+    const latestVersion = data.tag_name; 
     
     if (latestVersion !== APP_VERSION) {
       const downloadUrl = data.assets[0].browser_download_url; 
@@ -435,12 +431,40 @@ document.getElementById("btnOpenBatch").onclick = () => {
     <div class="field"><label>签到状态</label>
       <select id="b-checkin"><option value="">-- 不修改 --</option><option value="yes">标记为：有签到</option><option value="no">标记为：无签到</option><option value="done">标记为：今日已签</option></select>
     </div>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn" id="b-fetch-balance" style="color:var(--accent); border-color:var(--accent);">💰 批量拉取余额</button>
+    </div>
     <div class="btn-row" style="margin-top:20px;">
       <button class="btn" id="b-copy">复制选中邀请链接</button>
       <button class="btn primary" id="b-apply">确认应用</button>
     </div>
   `);
   
+  document.getElementById("b-fetch-balance").onclick = async () => {
+    const selected = state.sites.filter(s => state.selectedMyIds.has(s.id));
+    if (selected.length === 0) return toast("请先勾选站点");
+    
+    const validSites = selected.filter(s => s.siteType !== "manual" && s.apiEndpoint && s.accessToken);
+    if (validSites.length === 0) return toast("选中的站点都没有配置拉取参数");
+    
+    const btn = document.getElementById("b-fetch-balance");
+    btn.disabled = true;
+    btn.textContent = `拉取中 (0/${validSites.length})...`;
+    closeModal();
+
+    let successCount = 0;
+    for (let i = 0; i < validSites.length; i++) {
+      toast(`正在拉取: ${validSites[i].name} (${i+1}/${validSites.length})`);
+      const success = await fetchBalance(validSites[i].id, true);
+      if (success) successCount++;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    
+    state.selectedMyIds.clear();
+    renderList();
+    toast(`批量拉取完成：成功 ${successCount} 个，失败 ${validSites.length - successCount} 个`);
+  };
+
   document.getElementById("b-copy").onclick = () => {
     let text = "";
     state.sites.forEach(s => {
@@ -478,13 +502,13 @@ async function fetchWithProxy(url, options = {}) {
   return fetch(url, options);
 }
 
-async function fetchBalance(id) {
-  const s = state.sites.find(x => x.id === id); if (!s) return;
+async function fetchBalance(id, isBatch = false) {
+  const s = state.sites.find(x => x.id === id); if (!s) return false;
   const type = s.siteType || "newapi";
-  if (type === "manual") return toast("该站点设置为手动模式，请直接编辑填写");
-  if (!s.apiEndpoint) return toast("请先在「编辑」中填写 API 端点");
-  if (!s.accessToken) return toast("请先在「编辑」中填写 访问令牌");
-  toast("正在拉取余额...");
+  if (type === "manual") return false;
+  if (!s.apiEndpoint) return false;
+  if (!s.accessToken) return false;
+  if (!isBatch) toast("正在拉取余额...");
   try {
     let url = s.apiEndpoint.replace(/\/+$/, ""); let headers = { "Authorization": "Bearer " + s.accessToken };
     if (type === "newapi") { url += "/api/user/self"; if (s.userId) headers["New-Api-User"] = s.userId; }
@@ -499,9 +523,9 @@ async function fetchBalance(id) {
     else if (type === "sub2api") { if (data?.data?.quota !== undefined) newBalance = String(data.data.quota); else if (data?.quota !== undefined) newBalance = String(data.quota); }
     else if (type === "deepseek") { if (data?.balance_infos?.length > 0) newBalance = data.balance_infos[0].total_balance; }
     else if (type === "siliconflow") { if (data?.data?.totalBalance !== undefined) newBalance = String(data.data.totalBalance); else if (data?.totalBalance !== undefined) newBalance = String(data.totalBalance); }
-    if (newBalance !== "") { s.balance = newBalance; store.saveSites(state.sites); renderList(); toast("余额已成功更新"); }
+    if (newBalance !== "") { s.balance = newBalance; store.saveSites(state.sites); renderList(); if(!isBatch) toast("余额已成功更新"); return true; }
     else throw new Error("未找到余额字段");
-  } catch (err) { console.error(err); toast("拉取失败！请先检查是否开启了网络代理，或检查你的 Worker 代理是否正常。"); }
+  } catch (err) { console.error(err); if(!isBatch) toast("拉取失败！请先检查是否开启了网络代理，或检查你的 Worker 代理是否正常。"); return false; }
 }
 
 function openSiteForm(id) {
@@ -1065,7 +1089,6 @@ document.getElementById("btnFetchPrices").onclick = () => {
 
 document.getElementById("modelSearchInput").oninput = e => { state.modelSearch = e.target.value; renderModelList(); };
 
-// 👇 全屏设置页
 function openSettings() {
   if (!currentSettingsTemp) currentSettingsTemp = JSON.parse(JSON.stringify(state.settings)); 
   const temp = currentSettingsTemp;
@@ -1228,7 +1251,6 @@ function openSettings() {
   document.getElementById("s-close").onclick = () => { currentSettingsTemp = null; applyTheme(); applyWallpaper(); closeModal(true); };
   document.getElementById("s-save").onclick = () => { state.settings = temp; store.saveSettings(state.settings); currentSettingsTemp = null; applyTheme(); applyWallpaper(); renderGroupFilter(); renderTagFilter(); renderList(); closeModal(true); toast("保存成功"); };
 
-  // 隐藏入口
   let clickCount = 0; let clickTimer = null;
   document.getElementById("hiddenVersionTrigger").onclick = () => {
     clickCount++; clearTimeout(clickTimer); clickTimer = setTimeout(() => { clickCount = 0; }, 1000); 
