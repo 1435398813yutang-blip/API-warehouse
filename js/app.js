@@ -4,6 +4,7 @@ const KEY_SETTINGS = "axc_settings_v1";
 const KEY_PRICES = "axc_prices_v1";
 const KEY_READ_NOTICES = "axc_read_notices_v1";
 const KEY_CUSTOM_RATIOS = "axc_custom_ratios_v1"; 
+const KEY_REGISTRY_CACHE = "axc_registry_cache_v1";
 let REGISTRY = { notice: [], contact: [], presetGroups: [], presetTags: [], sites: [] };
 
 function defaultSettings() {
@@ -12,7 +13,7 @@ function defaultSettings() {
     wallpaper: { type: "none", value: "", opacity: 0.82, blur: 0 },
     textMode: "auto", 
     customTextColor: "#2d2b28", 
-    appName: "API小仓库", proxyUrl: "", 
+    appName: "藏山", proxyUrl: "", 
     groups: ["付费站", "公益站", "有签到", "限制签到", "生图站"],
     tags: ["试吃", "无试吃", "试吃不确定", "需邀请码", "关闭注册", "生图", "视频", "音频", "抗截断", "常用"],
     sortMode: "custom", collapsedGroups: [], filterCollapsed: true, regFilterCollapsed: true, modelFilterCollapsed: true
@@ -29,7 +30,9 @@ const store = {
   getReadNotices() { try { return JSON.parse(localStorage.getItem(KEY_READ_NOTICES) || "[]"); } catch { return []; } },
   saveReadNotices(ids) { localStorage.setItem(KEY_READ_NOTICES, JSON.stringify(ids)); },
   getCustomRatios() { try { return JSON.parse(localStorage.getItem(KEY_CUSTOM_RATIOS) || "{}"); } catch { return {}; } },
-  saveCustomRatios(r) { localStorage.setItem(KEY_CUSTOM_RATIOS, JSON.stringify(r)); }
+  saveCustomRatios(r) { localStorage.setItem(KEY_CUSTOM_RATIOS, JSON.stringify(r)); },
+  getRegistryCache() { try { return JSON.parse(localStorage.getItem(KEY_REGISTRY_CACHE) || "null"); } catch { return null; } },
+  saveRegistryCache(r) { localStorage.setItem(KEY_REGISTRY_CACHE, JSON.stringify(r)); }
 };
 
 const state = {
@@ -74,43 +77,156 @@ function fallbackCopy(text) {
   document.body.removeChild(ta); 
 }
 
+// 核心启动逻辑：秒开 + 后台静默拉取
 async function init() {
-  try { 
-    // 默认固定拉取小号（正式仓库）的地址
-    let registryUrl = 'https://你的小号用户名.github.io/你的小号仓库名/registry.json';
-    
-    // 检查本地是否开启了测试环境覆盖（隐藏入口用）
-    const overrideUrl = localStorage.getItem('axc_registry_override');
-    if (overrideUrl) registryUrl = overrideUrl;
-    
-    let res = await fetch(registryUrl + '?_=' + Date.now(), { cache: 'no-store' }).catch(() => null);
-    if (!res || !res.ok) res = await fetch('./registry.json'); // 失败降级包内
-    
-    if (res.ok) {
-      REGISTRY = await res.json();
-      if (REGISTRY.contact && !Array.isArray(REGISTRY.contact)) {
-        const newContact = [];
-        if (REGISTRY.contact.email) newContact.push({ label: '邮箱', value: REGISTRY.contact.email });
-        if (REGISTRY.contact.qq) newContact.push({ label: 'QQ', value: REGISTRY.contact.qq });
-        REGISTRY.contact = newContact;
-      }
-      if (!Array.isArray(REGISTRY.contact)) REGISTRY.contact = [];
-    }
-  } catch (err) {}
-
+  // 1. 优先读取本地设置和缓存
   state.settings = store.getSettings(); 
   state.sites = store.getSites(); 
   state.modelPrices = store.getPrices();
   state.customGroupRatios = store.getCustomRatios(); 
+  
+  // 2. 优先使用本地缓存的 REGISTRY 数据渲染，实现秒开
+  const cachedReg = store.getRegistryCache();
+  if (cachedReg) {
+    REGISTRY = cachedReg;
+  } else {
+    // 没有缓存则尝试读包内数据
+    try {
+      const res = await fetch('./registry.json');
+      if (res.ok) {
+        REGISTRY = await res.json();
+        store.saveRegistryCache(REGISTRY);
+      }
+    } catch(e) {}
+  }
 
+  // 处理老数据兼容
+  if (REGISTRY.contact && !Array.isArray(REGISTRY.contact)) {
+    const newContact = [];
+    if (REGISTRY.contact.email) newContact.push({ label: '邮箱', value: REGISTRY.contact.email });
+    if (REGISTRY.contact.qq) newContact.push({ label: 'QQ', value: REGISTRY.contact.qq });
+    REGISTRY.contact = newContact;
+  }
+  if (!Array.isArray(REGISTRY.contact)) REGISTRY.contact = [];
+
+  // 清除跨天的签到状态
   const today = todayStr(); let changed = false;
   state.sites.forEach(s => { if (s.todayCheckedIn && s.lastCheckinDate !== today) { s.todayCheckedIn = false; changed = true; } });
   if (changed) store.saveSites(state.sites);
 
+  // 3. 渲染界面
   applyTheme(); applyWallpaper();
   renderGroupFilter(); renderTagFilter(); renderList(); renderRegistry(); renderModelList();
   updateFilterUI(); updateRegFilterUI(); updateModelFilterUI(); bindEvents();
   updateNoticeBadge();
+
+  // 4. 渲染完成后，后台静默拉取最新数据
+  fetchLatestRegistry(false);
+}
+
+// 静默拉取最新数据
+async function fetchLatestRegistry(showPopup = true) {
+  try {
+    let registryUrl = 'https://你的小号用户名.github.io/你的小号仓库名/registry.json'; // 默认正式地址
+    const overrideUrl = localStorage.getItem('axc_registry_override');
+    if (overrideUrl) registryUrl = overrideUrl;
+    
+    // 加上时间戳防缓存
+    let res = await fetch(registryUrl + '?_=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) return; // 失败就不管，继续用缓存
+    
+    const newRegistry = await res.json();
+    
+    // 兼容处理
+    if (newRegistry.contact && !Array.isArray(newRegistry.contact)) {
+      const newContact = [];
+      if (newRegistry.contact.email) newContact.push({ label: '邮箱', value: newRegistry.contact.email });
+      if (newRegistry.contact.qq) newContact.push({ label: 'QQ', value: newRegistry.contact.qq });
+      newRegistry.contact = newContact;
+    }
+    if (!Array.isArray(newRegistry.contact)) newRegistry.contact = [];
+
+    // 检查是否有变化（简单对比 JSON 字符串）
+    const oldStr = JSON.stringify(REGISTRY);
+    const newStr = JSON.stringify(newRegistry);
+    
+    if (oldStr !== newStr) {
+      REGISTRY = newRegistry;
+      store.saveRegistryCache(REGISTRY);
+      
+      // 数据变了，重绘公告和收录站点
+      renderRegistry();
+      updateNoticeBadge();
+      
+      // 如果需要弹窗且确实有新公告
+      if (showPopup) {
+        showNewNoticesPopup();
+      }
+    }
+  } catch (e) {
+    console.warn("后台更新数据失败", e);
+  }
+}
+
+// 弹出新公告提示框
+function showNewNoticesPopup() {
+  const readList = store.getReadNotices();
+  
+  let notices = (REGISTRY.notice || []).map((n, i) => ({ ...n, originalIndex: i }));
+  
+  // 过滤出未读的
+  let unreadNotices = notices.filter(n => !readList.includes(n.date + "_" + n.title));
+  if (unreadNotices.length === 0) return;
+
+  // 排序：置顶优先，然后按日期降序
+  unreadNotices.sort((a, b) => {
+    const pinA = a.isPinned ? 1 : 0;
+    const pinB = b.isPinned ? 1 : 0;
+    if (pinA !== pinB) return pinB - pinA;
+    const dateComp = (b.date || "").localeCompare(a.date || "");
+    if (dateComp !== 0) return dateComp;
+    return b.originalIndex - a.originalIndex;
+  });
+
+  let html = `<h3>📢 新公告提醒</h3>`;
+  // 固定高度滚动容器
+  html += `<div style="max-height: 60vh; overflow-y: auto; padding-right: 4px; margin-bottom: 16px;">`;
+  
+  unreadNotices.forEach(n => {
+    const pinHtml = n.isPinned ? '<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 4px;border-radius:4px;margin-right:6px;">置顶</span>' : '';
+    html += `
+      <div class="notice-card expanded" style="margin-bottom:12px;">
+        <div class="notice-header">
+          <div class="left-part">${pinHtml}<span class="notice-title">${esc(n.title)}</span></div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="notice-date">${esc(n.date)}</span>
+          </div>
+        </div>
+        <div class="notice-content" style="display:block;">${linkify(n.content)}</div>
+      </div>
+    `;
+  });
+  
+  html += `</div>`;
+  html += `
+    <div class="btn-row" style="margin-top: 0;">
+      <button class="btn primary" id="btnAckNotices">我知道了</button>
+    </div>
+  `;
+
+  showModal(html);
+
+  // 点击我知道了，标记已读并关闭
+  document.getElementById("btnAckNotices").onclick = () => {
+    let currentReadList = store.getReadNotices();
+    unreadNotices.forEach(n => {
+      const id = n.date + "_" + n.title;
+      if (!currentReadList.includes(id)) currentReadList.push(id);
+    });
+    store.saveReadNotices(currentReadList);
+    updateNoticeBadge();
+    closeModal();
+  };
 }
 
 function updateNoticeBadge() {
@@ -161,7 +277,7 @@ function applyWallpaper() {
     document.documentElement.style.setProperty("--custom-text-color", state.settings.customTextColor || "#2d2b28");
   }
 
-  const name = state.settings.appName || "API小仓库";
+  const name = state.settings.appName || "藏山";
   document.getElementById("appName").textContent = name; document.title = name;
 }
 
@@ -524,7 +640,6 @@ document.getElementById("btnSelectAllReg").onclick = () => {
   renderRegistry();
 };
 
-// 修复：批量添加时的汇总弹窗交互
 document.getElementById("btnBatchAddReg").onclick = () => {
   if(state.selectedRegIds.size === 0) return toast("请先勾选要添加的站点");
   
@@ -570,11 +685,8 @@ document.getElementById("btnBatchAddReg").onclick = () => {
     `;
     showModal(html);
     
-    // 剔除标签并添加
     document.getElementById("btnBatchDropTags").onclick = () => {
-      // 自动添加新分组
       missingGroups.forEach(g => { if (!state.settings.groups.includes(g)) state.settings.groups.push(g); });
-      
       let count = 0;
       state.selectedRegIds.forEach(id => {
         const r = REGISTRY.sites.find(s => s.id === id);
@@ -582,62 +694,44 @@ document.getElementById("btnBatchAddReg").onclick = () => {
           let finalTags = (r.tags || []).filter(t => !missingTags.includes(t));
           let host = ""; try { host = new URL(r.invite).origin; } catch {}
           const obj = { id: uid(), name: r.name, invite: r.invite, shareLink: "", group: r.group, tags: finalTags, note: r.note || "", hasCheckin: ["有签到", "限制签到"].includes(r.group), todayCheckedIn: false, lastCheckinDate: "", balance: "", quotaPerUnit: "500000", currency: "CNY", apiEndpoint: host ? host : "", siteType: "newapi", modelRatio: "1", accessToken: "", userId: "", sourceId: r.id, createdAt: new Date().toISOString(), lastOpenedAt: "" };
-          state.sites.push(obj);
-          count++;
+          state.sites.push(obj); count++;
         }
       });
-      
-      store.saveSettings(state.settings);
-      store.saveSites(state.sites);
-      renderGroupFilter(); renderTagFilter();
-      renderList(); renderRegistry();
-      state.selectedRegIds.clear();
-      closeModal();
+      store.saveSettings(state.settings); store.saveSites(state.sites);
+      renderGroupFilter(); renderTagFilter(); renderList(); renderRegistry();
+      state.selectedRegIds.clear(); closeModal();
       toast(`成功添加 ${count} 个站点（已剔除新标签）`);
     };
     
-    // 保留标签并添加
     document.getElementById("btnBatchKeepTags").onclick = () => {
       missingGroups.forEach(g => { if (!state.settings.groups.includes(g)) state.settings.groups.push(g); });
       missingTags.forEach(t => { if (!state.settings.tags.includes(t)) state.settings.tags.push(t); });
-      
       let count = 0;
       state.selectedRegIds.forEach(id => {
         const r = REGISTRY.sites.find(s => s.id === id);
         if (r && !state.sites.some(x => x.sourceId === r.id)) {
           let host = ""; try { host = new URL(r.invite).origin; } catch {}
           const obj = { id: uid(), name: r.name, invite: r.invite, shareLink: "", group: r.group, tags: [...(r.tags || [])], note: r.note || "", hasCheckin: ["有签到", "限制签到"].includes(r.group), todayCheckedIn: false, lastCheckinDate: "", balance: "", quotaPerUnit: "500000", currency: "CNY", apiEndpoint: host ? host : "", siteType: "newapi", modelRatio: "1", accessToken: "", userId: "", sourceId: r.id, createdAt: new Date().toISOString(), lastOpenedAt: "" };
-          state.sites.push(obj);
-          count++;
+          state.sites.push(obj); count++;
         }
       });
-      
-      store.saveSettings(state.settings);
-      store.saveSites(state.sites);
-      renderGroupFilter(); renderTagFilter();
-      renderList(); renderRegistry();
-      state.selectedRegIds.clear();
-      closeModal();
+      store.saveSettings(state.settings); store.saveSites(state.sites);
+      renderGroupFilter(); renderTagFilter(); renderList(); renderRegistry();
+      state.selectedRegIds.clear(); closeModal();
       toast(`成功添加 ${count} 个站点（已保留新标签）`);
     };
     return;
   }
 
-  // 无缺失，直接添加
   let count = 0;
   state.selectedRegIds.forEach(id => {
     const r = REGISTRY.sites.find(s => s.id === id);
-    if(r && !state.sites.some(x => x.sourceId === r.id)) { 
-      addFromRegistry(id); 
-      count++; 
-    }
+    if(r && !state.sites.some(x => x.sourceId === r.id)) { addFromRegistry(id); count++; }
   });
-  state.selectedRegIds.clear();
-  renderRegistry();
+  state.selectedRegIds.clear(); renderRegistry();
   toast(`成功添加 ${count} 个站点到我的站点`);
 };
 
-// 修复：单个添加时的交互，按钮文字明确化
 function addFromRegistry(rid) {
   const r = REGISTRY.sites.find(s => s.id === rid); if (!r) return;
   if (state.sites.some(x => x.sourceId === r.id)) { toast("已经添加过了"); return; }
@@ -648,103 +742,47 @@ function addFromRegistry(rid) {
   if (missingGroup || missingTags.length > 0) {
     let html = `<h3>添加提示</h3>`;
     html += `<div style="font-size:14px; color:var(--text); margin-bottom:12px;">即将添加站点：<b>${esc(r.name)}</b></div>`;
-    
     if (missingGroup) {
-      html += `
-        <div class="field" style="margin-top:12px;">
-          <label>本地缺少分组【${esc(r.group)}】，请选择或输入新的分组名称：</label>
-          <input type="text" id="reg-new-group" value="${esc(r.group)}" list="regGroupList" style="width:100%; padding:10px; border:1.5px solid var(--border); border-radius:6px;">
-          <datalist id="regGroupList">${state.settings.groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist>
-        </div>
-      `;
+      html += `<div class="field" style="margin-top:12px;"><label>本地缺少分组【${esc(r.group)}】，请选择或输入新的分组名称：</label><input type="text" id="reg-new-group" value="${esc(r.group)}" list="regGroupList" style="width:100%; padding:10px; border:1.5px solid var(--border); border-radius:6px;"><datalist id="regGroupList">${state.settings.groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>`;
     }
     if (missingTags.length > 0) {
-      html += `
-        <div class="field" style="margin-top:12px; background:rgba(138, 155, 168, 0.1); padding:10px; border-radius:6px;">
-          <div style="font-size:13px; color:var(--text-2);">本地缺少标签：${missingTags.map(t => `【${esc(t)}】`).join("、")}</div>
-        </div>
-      `;
+      html += `<div class="field" style="margin-top:12px; background:rgba(138, 155, 168, 0.1); padding:10px; border-radius:6px;"><div style="font-size:13px; color:var(--text-2);">本地缺少标签：${missingTags.map(t => `【${esc(t)}】`).join("、")}</div></div>`;
     }
-    
-    html += `
-      <div class="btn-row" style="margin-top:20px;">
-        <button class="btn" id="btnRegDropTags">剔除新标签并添加</button>
-        <button class="btn primary" id="btnRegKeepTags">保留新标签并添加</button>
-      </div>
-    `;
+    html += `<div class="btn-row" style="margin-top:20px;"><button class="btn" id="btnRegDropTags">剔除新标签并添加</button><button class="btn primary" id="btnRegKeepTags">保留新标签并添加</button></div>`;
     showModal(html);
     
-    // 剔除标签并添加
     document.getElementById("btnRegDropTags").onclick = () => {
       let finalGroup = r.group;
       if (missingGroup) {
         const inputGroup = document.getElementById("reg-new-group").value.trim();
-        if (inputGroup) {
-          finalGroup = inputGroup;
-          if (!state.settings.groups.includes(finalGroup)) state.settings.groups.push(finalGroup);
-        } else {
-          finalGroup = "其他";
-        }
+        if (inputGroup) { finalGroup = inputGroup; if (!state.settings.groups.includes(finalGroup)) state.settings.groups.push(finalGroup); } else { finalGroup = "其他"; }
       }
-      
       let finalTags = (r.tags || []).filter(t => !missingTags.includes(t));
-      
       store.saveSettings(state.settings);
-      
       let host = ""; try { host = new URL(r.invite).origin; } catch {}
       const obj = { id: uid(), name: r.name, invite: r.invite, shareLink: "", group: finalGroup, tags: finalTags, note: r.note || "", hasCheckin: ["有签到", "限制签到"].includes(finalGroup), todayCheckedIn: false, lastCheckinDate: "", balance: "", quotaPerUnit: "500000", currency: "CNY", apiEndpoint: host ? host : "", siteType: "newapi", modelRatio: "1", accessToken: "", userId: "", sourceId: r.id, createdAt: new Date().toISOString(), lastOpenedAt: "" };
-      
-      state.sites.push(obj); 
-      store.saveSites(state.sites); 
-      renderGroupFilter(); renderTagFilter();
-      renderList(); 
-      renderRegistry();
-      closeModal();
-      toast("站点已添加（已剔除新标签）");
+      state.sites.push(obj); store.saveSites(state.sites); renderGroupFilter(); renderTagFilter(); renderList(); renderRegistry(); closeModal(); toast("站点已添加（已剔除新标签）");
     };
     
-    // 保留标签并添加
     document.getElementById("btnRegKeepTags").onclick = () => {
       let finalGroup = r.group;
       if (missingGroup) {
         const inputGroup = document.getElementById("reg-new-group").value.trim();
-        if (inputGroup) {
-          finalGroup = inputGroup;
-          if (!state.settings.groups.includes(finalGroup)) state.settings.groups.push(finalGroup);
-        } else {
-          finalGroup = "其他";
-        }
+        if (inputGroup) { finalGroup = inputGroup; if (!state.settings.groups.includes(finalGroup)) state.settings.groups.push(finalGroup); } else { finalGroup = "其他"; }
       }
-      
-      missingTags.forEach(t => {
-        if (!state.settings.tags.includes(t)) state.settings.tags.push(t);
-      });
+      missingTags.forEach(t => { if (!state.settings.tags.includes(t)) state.settings.tags.push(t); });
       let finalTags = [...(r.tags || [])];
-      
       store.saveSettings(state.settings);
-      
       let host = ""; try { host = new URL(r.invite).origin; } catch {}
       const obj = { id: uid(), name: r.name, invite: r.invite, shareLink: "", group: finalGroup, tags: finalTags, note: r.note || "", hasCheckin: ["有签到", "限制签到"].includes(finalGroup), todayCheckedIn: false, lastCheckinDate: "", balance: "", quotaPerUnit: "500000", currency: "CNY", apiEndpoint: host ? host : "", siteType: "newapi", modelRatio: "1", accessToken: "", userId: "", sourceId: r.id, createdAt: new Date().toISOString(), lastOpenedAt: "" };
-      
-      state.sites.push(obj); 
-      store.saveSites(state.sites); 
-      renderGroupFilter(); renderTagFilter();
-      renderList(); 
-      renderRegistry();
-      closeModal();
-      toast("站点已添加（已保留新标签）");
+      state.sites.push(obj); store.saveSites(state.sites); renderGroupFilter(); renderTagFilter(); renderList(); renderRegistry(); closeModal(); toast("站点已添加（已保留新标签）");
     };
     return;
   }
 
-  // 无缺失直接添加
   let host = ""; try { host = new URL(r.invite).origin; } catch {}
   const obj = { id: uid(), name: r.name, invite: r.invite, shareLink: "", group: r.group, tags: [...(r.tags || [])], note: r.note || "", hasCheckin: ["有签到", "限制签到"].includes(r.group), todayCheckedIn: false, lastCheckinDate: "", balance: "", quotaPerUnit: "500000", currency: "CNY", apiEndpoint: host ? host : "", siteType: "newapi", modelRatio: "1", accessToken: "", userId: "", sourceId: r.id, createdAt: new Date().toISOString(), lastOpenedAt: "" };
-  state.sites.push(obj); 
-  store.saveSites(state.sites); 
-  renderList(); 
-  renderRegistry();
-  toast("已添加");
+  state.sites.push(obj); store.saveSites(state.sites); renderList(); renderRegistry(); toast("已添加");
 }
 
 function getProvider(modelName) {
@@ -1275,7 +1313,7 @@ function openSettings() {
     }
   }
   
-  document.getElementById("s-appName").oninput = e => { temp.appName = e.target.value || "API小仓库"; };
+  document.getElementById("s-appName").oninput = e => { temp.appName = e.target.value || "藏山"; };
   document.getElementById("s-proxyUrl").oninput = e => { temp.proxyUrl = e.target.value.trim(); };
   
   const preview = () => { 
@@ -1347,9 +1385,9 @@ function openSettings() {
   document.getElementById("s-export").onclick = () => { 
     const includeTokens = document.getElementById("s-exportTokens").checked; 
     const sites = state.sites.map(x => { const copy = { ...x }; if (!includeTokens) { copy.accessToken = ""; copy.userId = ""; } return copy; }); 
-    const data = { app: "API小仓库", version: 1, exportedAt: new Date().toISOString(), includesTokens: includeTokens, settings: temp, sites }; 
+    const data = { app: "藏山", version: 1, exportedAt: new Date().toISOString(), includesTokens: includeTokens, settings: temp, sites }; 
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); 
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "api-xiaocangku-backup-" + todayStr() + ".json"; a.click(); URL.revokeObjectURL(a.href); 
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cangshan-backup-" + todayStr() + ".json"; a.click(); URL.revokeObjectURL(a.href); 
     toast(includeTokens ? "已导出（含令牌）" : "已导出（不含令牌）"); 
   };
   
@@ -1425,49 +1463,50 @@ function openSettings() {
     closeModal();
     toast("保存成功");
   };
-// ===== 隐藏环境切换逻辑（连点5次版本号触发） =====
-let clickCount = 0;
-let clickTimer = null;
-const versionTrigger = document.getElementById("hiddenVersionTrigger");
-if (versionTrigger) {
-  versionTrigger.onclick = () => {
-    clickCount++;
-    clearTimeout(clickTimer);
-    clickTimer = setTimeout(() => { clickCount = 0; }, 1000); 
-    
-    if (clickCount >= 5) {
-      clickCount = 0;
-      const currentOverride = localStorage.getItem('axc_registry_override') || '';
-      showModal(`
-        <h3>开发者环境切换</h3>
-        <div style="font-size:13px; margin-bottom:12px; line-height:1.6;">
-          当前拉取地址：<br>
-          <span style="color:var(--accent); word-break:break-all;">${currentOverride || '默认（正式环境）'}</span>
-        </div>
-        <div class="field">
-          <label>自定义测试地址（清空并保存则恢复正式环境）</label>
-          <input type="text" id="dev-env-url" value="${currentOverride}" placeholder="填写大号测试仓库的地址" style="width:100%; padding:8px; border:1.5px solid var(--border); border-radius:6px;">
-        </div>
-        <div class="btn-row" style="margin-top:20px;">
-          <button class="btn" onclick="closeModal()">取消</button>
-          <button class="btn primary" id="btnSaveDevEnv">保存并刷新</button>
-        </div>
-      `);
+
+  // ===== 隐藏环境切换逻辑（连点5次版本号触发） =====
+  let clickCount = 0;
+  let clickTimer = null;
+  const versionTrigger = document.getElementById("hiddenVersionTrigger");
+  if (versionTrigger) {
+    versionTrigger.onclick = () => {
+      clickCount++;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => { clickCount = 0; }, 1000); 
       
-      document.getElementById("btnSaveDevEnv").onclick = () => {
-        const newUrl = document.getElementById("dev-env-url").value.trim();
-        if (newUrl) {
-          localStorage.setItem('axc_registry_override', newUrl);
-          toast("已切至测试环境");
-        } else {
-          localStorage.removeItem('axc_registry_override');
-          toast("已恢复正式环境");
-        }
-        setTimeout(() => window.location.reload(), 1000);
-      };
-    }
-  };
-}
+      if (clickCount >= 5) {
+        clickCount = 0;
+        const currentOverride = localStorage.getItem('axc_registry_override') || '';
+        showModal(`
+          <h3>开发者环境切换</h3>
+          <div style="font-size:13px; margin-bottom:12px; line-height:1.6;">
+            当前拉取地址：<br>
+            <span style="color:var(--accent); word-break:break-all;">${currentOverride || '默认（正式环境）'}</span>
+          </div>
+          <div class="field">
+            <label>自定义测试地址（清空并保存则恢复正式环境）</label>
+            <input type="text" id="dev-env-url" value="${currentOverride}" placeholder="填写大号测试仓库的地址" style="width:100%; padding:8px; border:1.5px solid var(--border); border-radius:6px;">
+          </div>
+          <div class="btn-row" style="margin-top:20px;">
+            <button class="btn" onclick="closeModal()">取消</button>
+            <button class="btn primary" id="btnSaveDevEnv">保存并刷新</button>
+          </div>
+        `);
+        
+        document.getElementById("btnSaveDevEnv").onclick = () => {
+          const newUrl = document.getElementById("dev-env-url").value.trim();
+          if (newUrl) {
+            localStorage.setItem('axc_registry_override', newUrl);
+            toast("已切至测试环境");
+          } else {
+            localStorage.removeItem('axc_registry_override');
+            toast("已恢复正式环境");
+          }
+          setTimeout(() => window.location.reload(), 1000);
+        };
+      }
+    };
+  }
 }
 
 function openManageSettings(type, tempSettings) {
@@ -1760,6 +1799,13 @@ function bindEvents() {
       closeModal(); 
     }
   };
+
+  // 监听 App 从后台切回前台，静默拉取最新数据并弹窗提示
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      fetchLatestRegistry(true);
+    }
+  });
 }
 
 init();
