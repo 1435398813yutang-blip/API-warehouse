@@ -38,7 +38,7 @@ const store = {
 const state = {
   sites: [], settings: defaultSettings(), modelPrices: [], currentTab: "warehouse",
   filterGroup: "all", filterTags: [], search: "", modelSearch: "",
-  providerFilter: [], priceTypeFilter: [], siteFilter: [],
+  providerFilter: [], priceTypeFilter: [], siteFilter: [], onlyStarred: false,
   regFilterGroup: "all", regFilterTags: [], regCollapsed: [],
   selectedMyIds: new Set(), selectedRegIds: new Set(),
   fetchDrawerGroup: "all", fetchDrawerSelectedIds: new Set(),
@@ -872,6 +872,15 @@ window.openGroupRatioModal = (siteId, siteName, groupName, apiRatio) => {
   };
 };
 
+window.toggleModelStar = (modelId) => {
+  const idx = state.modelPrices.findIndex(x => x.id === modelId);
+  if (idx >= 0) {
+    state.modelPrices[idx].isStarred = !state.modelPrices[idx].isStarred;
+    store.savePrices(state.modelPrices);
+    renderModelList();
+  }
+};
+
 function renderModelList() {
   const wrap = document.getElementById("modelList"); if (!wrap) return;
   renderProviderFilter(); renderPriceTypeFilter(); renderSiteFilter();
@@ -884,7 +893,6 @@ function renderModelList() {
     let cnyInput = 0, cnyOutput = 0, cnyPrice = 0;
     let isCustom = false;
 
-    // 检查是否有手动自定义价格
     if (m.customPrice !== undefined && m.customPrice !== null && m.customPrice !== "") {
       cnyPrice = parseFloat(m.customPrice);
       isCustom = true;
@@ -914,8 +922,13 @@ function renderModelList() {
   if (state.providerFilter.length) list = list.filter(m => state.providerFilter.includes(getProvider(m.modelName)));
   if (state.siteFilter.length) list = list.filter(m => state.siteFilter.includes(m.siteName));
   if (state.priceTypeFilter.length) list = list.filter(m => state.priceTypeFilter.includes(m.priceType));
+  if (state.onlyStarred) list = list.filter(m => m.isStarred);
   
-  list.sort((a, b) => (a.cnyPrice || 0) - (b.cnyPrice || 0));
+  list.sort((a, b) => {
+    if (a.isStarred !== b.isStarred) return b.isStarred ? 1 : -1;
+    return (a.cnyPrice || 0) - (b.cnyPrice || 0);
+  });
+
   if (!list.length) { wrap.innerHTML = `<div class="empty">暂无数据<br>点击右上角「更新价格」拉取，或更改筛选条件。</div>`; return; }
   
   const renderLimit = 200;
@@ -925,10 +938,17 @@ function renderModelList() {
     const warnClass = m.isWarning ? "warning" : "";
     const tagTitle = m.isWarning ? "接口倍率与手动设定冲突，点击查看" : "点击修改分组倍率";
     const customTag = m.isCustom ? `<span style="background:var(--accent);color:#fff;font-size:10px;padding:2px 4px;border-radius:4px;margin-left:4px;">手动价</span>` : '';
+    
+    let starHtml = m.isStarred ? '<span style="color:#000; font-size:16px; margin-right:2px;">★</span>' : '';
+    let btnHtml = m.isStarred 
+      ? `<button onclick="event.stopPropagation(); toggleModelStar('${m.id}')" style="margin-left:6px; font-size:10px; padding:1px 6px; border-radius:4px; border:1px solid #ccc; background:#f0f0f0; color:#999; cursor:pointer;">已关注</button>`
+      : `<button onclick="event.stopPropagation(); toggleModelStar('${m.id}')" style="margin-left:6px; font-size:10px; padding:1px 6px; border-radius:4px; border:1px solid var(--border); background:transparent; color:var(--text-2); cursor:pointer;">关注</button>`;
 
     let html = `<div class="model-card" onclick="openModelDrawer('${m.siteId}', '${m.id}')">
       <div class="model-info">
-        <div class="model-name">${esc(m.modelName)} ${customTag}</div>
+        <div class="model-name" style="display:flex; align-items:center; flex-wrap:wrap;">
+          ${starHtml}<span>${esc(m.modelName)}</span>${customTag}${btnHtml}
+        </div>
         <div class="model-meta">
           ${esc(m.siteName)} | ${m.priceType}
           <span class="group-tag ${warnClass}" onclick="event.stopPropagation(); openGroupRatioModal('${m.siteId}', '${esc(m.siteName)}', '${esc(m.groupName||'默认')}', ${m.apiGroupRatio !== undefined ? m.apiGroupRatio : 'null'})" title="${tagTitle}">
@@ -1169,11 +1189,11 @@ window.executeFetchPrices = async () => {
     } catch (e) { failCount++; }
   }
 
-  // 合并价格时，保留用户手动修改过的价格 (customPrice)
   const newPricesWithCustom = newPrices.map(np => {
     const old = state.modelPrices.find(op => op.id === np.id);
-    if (old && old.customPrice !== undefined) {
-      np.customPrice = old.customPrice;
+    if (old) {
+      if (old.customPrice !== undefined) np.customPrice = old.customPrice;
+      if (old.isStarred) np.isStarred = true;
     }
     return np;
   });
@@ -1588,6 +1608,17 @@ function bindEvents() {
   document.getElementById("filterToggle").onclick = () => { state.settings.filterCollapsed = !state.settings.filterCollapsed; store.saveSettings(state.settings); updateFilterUI(); };
   document.getElementById("regFilterToggle").onclick = () => { state.settings.regFilterCollapsed = !state.settings.regFilterCollapsed; store.saveSettings(state.settings); updateRegFilterUI(); };
   document.getElementById("modelFilterToggle").onclick = () => { state.settings.modelFilterCollapsed = !state.settings.modelFilterCollapsed; store.saveSettings(state.settings); updateModelFilterUI(); };
+  
+  // 增加只看星标开关逻辑
+  const starFilterEl = document.getElementById("modelStarFilter");
+  if (starFilterEl) {
+    starFilterEl.onclick = () => {
+      state.onlyStarred = !state.onlyStarred;
+      starFilterEl.className = `chip ${state.onlyStarred ? "active" : ""}`;
+      renderModelList();
+    };
+  }
+
   const panel = document.getElementById("registryPanel"); const entryBtn = document.getElementById("btnRegistry");
   entryBtn.onclick = () => { panel.hidden = !panel.hidden; if (panel.hidden) entryBtn.classList.remove("open"); else { entryBtn.classList.add("open"); renderRegistry(); } };
   document.getElementById("regClose").onclick = () => { panel.hidden = true; entryBtn.classList.remove("open"); renderRegistry(); };
