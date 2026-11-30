@@ -110,6 +110,7 @@ async function init() {
   setTimeout(checkAppUpdate, 2000);
 }
 
+// 智能检查 App 版本更新
 async function checkAppUpdate(isManual = false) {
   try {
     const repoOwner = 'moonlight-72'; 
@@ -149,6 +150,7 @@ function showUpdateDialog(newVer, downloadUrl) {
 
 async function fetchLatestRegistry(showPopup = true) {
   try {
+    // 默认固定拉取正式环境的地址
     let registryUrl = 'https://moonlight-72.github.io/API-warehouse/registry.json'; 
     const overrideUrl = localStorage.getItem('axc_registry_override');
     if (overrideUrl) registryUrl = overrideUrl;
@@ -1259,7 +1261,7 @@ function openSettings() {
       showModal(`
         <h3>开发者环境切换</h3>
         <div style="font-size:13px; margin-bottom:12px; line-height:1.6;">当前拉取地址：<br><span style="color:var(--accent); word-break:break-all;">${currentOverride || '默认（正式环境）'}</span></div>
-        <div class="field"><label>自定义测试地址（清空并保存则恢复正式环境）</label><input type="text" id="dev-env-url" value="${currentOverride}" placeholder="填写大号测试仓库的地址" style="width:100%; padding:8px; border:1.5px solid var(--border); border-radius:6px;"></div>
+        <div class="field"><label>自定义测试地址（清空并保存则恢复正式环境）</label><input type="text" id="dev-env-url" value="${currentOverride}" placeholder="填写测试环境地址" style="width:100%; padding:8px; border:1.5px solid var(--border); border-radius:6px;"></div>
         <div class="btn-row" style="margin-top:20px;"><button class="btn" onclick="closeModal(true)">取消</button><button class="btn primary" id="btnSaveDevEnv">保存并刷新</button></div>
       `);
       document.getElementById("btnSaveDevEnv").onclick = () => {
