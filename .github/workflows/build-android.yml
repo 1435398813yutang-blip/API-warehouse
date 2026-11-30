@@ -24,6 +24,12 @@ jobs:
         distribution: 'zulu'
         java-version: '17'
 
+    # 👇 新增：从保险箱取出固定钥匙
+    - name: Setup Keystore
+      run: |
+        mkdir -p ~/.android
+        echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+
     - name: Install Capacitor
       run: |
         npm install
