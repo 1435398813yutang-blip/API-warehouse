@@ -110,7 +110,6 @@ async function init() {
   setTimeout(checkAppUpdate, 2000);
 }
 
-// 智能检查 App 版本更新
 async function checkAppUpdate(isManual = false) {
   try {
     const repoOwner = 'moonlight-72'; 
@@ -118,7 +117,8 @@ async function checkAppUpdate(isManual = false) {
 
     const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/releases/latest`);
     if (!res.ok) {
-      if (isManual) toast("检查更新失败：网络错误或暂无发布版");
+      // 如果返回 404，说明线上还没有生成过任何 Release
+      if (isManual) toast("当前暂无线上发行版或网络异常");
       return;
     }
     const data = await res.json();
@@ -150,7 +150,6 @@ function showUpdateDialog(newVer, downloadUrl) {
 
 async function fetchLatestRegistry(showPopup = true) {
   try {
-    // 默认固定拉取正式环境的地址
     let registryUrl = 'https://moonlight-72.github.io/API-warehouse/registry.json'; 
     const overrideUrl = localStorage.getItem('axc_registry_override');
     if (overrideUrl) registryUrl = overrideUrl;
@@ -1150,14 +1149,17 @@ function openSettings() {
     </div>
     
     <div class="settings-section" style="text-align:center; margin-top: 30px;">
-      <button class="btn" id="s-check-update" style="width:100%; border-color:var(--accent); color:var(--accent);">检查更新</button>
       <div style="font-size:11px; color:var(--text-2); margin-top:12px; opacity:0.7;">
         <span id="hiddenVersionTrigger">藏山 ${APP_VERSION}</span><br>
         设计者：<span onclick="showContactModal()" style="color:var(--accent); cursor:pointer;">漆岐</span>
       </div>
     </div>
     
-    <div class="btn-row" style="margin-top: 20px;"><button class="btn danger" id="s-clear-data" style="width:100%;">清空所有数据</button></div>
+    <div class="btn-row" style="margin-top: 20px; flex-direction: column;">
+      <button class="btn" id="s-check-update" style="width:100%; border-color:var(--accent); color:var(--accent); margin-bottom: 8px;">检查更新</button>
+      <button class="btn danger" id="s-clear-data" style="width:100%;">清空所有数据</button>
+    </div>
+    
     <div class="btn-row" style="position:sticky; bottom:0; background:var(--bg); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); z-index:10; margin:16px -16px 0 -16px; border-top:1px solid var(--border);"><button class="btn" id="s-close">关闭</button><button class="btn primary" id="s-save">保存设置</button></div>
   `;
   
