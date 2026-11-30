@@ -46,7 +46,7 @@ const state = {
 };
 
 let currentSettingsTemp = null;
-const APP_VERSION = "v1.2.3";
+const APP_VERSION = "v1.2.4"; // 👈 版本号已升级
 
 function uid() { return "s_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function todayStr() { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
@@ -1609,7 +1609,6 @@ function bindEvents() {
   document.getElementById("regFilterToggle").onclick = () => { state.settings.regFilterCollapsed = !state.settings.regFilterCollapsed; store.saveSettings(state.settings); updateRegFilterUI(); };
   document.getElementById("modelFilterToggle").onclick = () => { state.settings.modelFilterCollapsed = !state.settings.modelFilterCollapsed; store.saveSettings(state.settings); updateModelFilterUI(); };
   
-  // 增加只看星标开关逻辑
   const starFilterEl = document.getElementById("modelStarFilter");
   if (starFilterEl) {
     starFilterEl.onclick = () => {
