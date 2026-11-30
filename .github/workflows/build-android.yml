@@ -26,7 +26,7 @@ jobs:
         distribution: 'zulu'
         java-version: '17'
 
-    # 👇 从保险箱取出固定的钥匙，放到默认位置，Gradle 会自动读取
+    # 1. 先把钥匙从保险柜拿出来，放到临时位置
     - name: Setup Keystore
       run: |
         mkdir -p ~/.android
@@ -51,13 +51,18 @@ jobs:
         npx cap add android
         npx cap sync android
 
+    # 2. 最核心的一步：强行用我们的钥匙，覆盖掉 Android 工程里自带的随机钥匙
+    - name: Force Replace Keystore
+      run: |
+        cp ~/.android/debug.keystore android/app/debug.keystore
+        cp ~/.android/debug.keystore android/debug.keystore || true
+
     - name: Build Debug APK
       run: |
         cd android
         chmod +x gradlew
         ./gradlew assembleDebug
 
-    # 👇 自动发布到 Release
     - name: Create Release
       uses: softprops/action-gh-release@v2
       with:
