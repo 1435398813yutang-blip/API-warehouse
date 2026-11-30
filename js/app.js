@@ -112,22 +112,17 @@ async function init() {
 
 async function checkAppUpdate(isManual = false) {
   try {
-    let repoOwner = 'moonlight-72'; // 默认查小号
+    let repoOwner = 'moonlight-72'; 
     let repoName = 'API-warehouse';
     
-    // 核心逻辑：从你填写的测试地址中，自动提取用户名和仓库名
     const overrideUrl = localStorage.getItem('axc_registry_override');
     if (overrideUrl) {
       try {
         const u = new URL(overrideUrl);
-        // 提取类似 1435398813yutang-blip
         const hostParts = u.hostname.split('.');
-        if (hostParts.length >= 3 && hostParts[1] === 'github') {
-          repoOwner = hostParts[0]; 
-          // 提取类似 API-warehouse
-          const pathParts = u.pathname.split('/').filter(Boolean);
-          if (pathParts.length > 0) repoName = pathParts[0]; 
-        }
+        if (hostParts.length >= 3 && hostParts[1] === 'github') repoOwner = hostParts[0]; 
+        const pathParts = u.pathname.split('/').filter(Boolean);
+        if (pathParts.length > 0) repoName = pathParts[0]; 
       } catch (e) {}
     }
 
@@ -887,16 +882,31 @@ function renderModelList() {
     const siteRate = site.modelRatio || 1;
     const ratioInfo = getAppliedRatio(m.siteId, m.groupName, m.apiGroupRatio);
     let cnyInput = 0, cnyOutput = 0, cnyPrice = 0;
+    let isCustom = false;
+
+    // 检查是否有手动自定义价格
+    if (m.customPrice !== undefined && m.customPrice !== null && m.customPrice !== "") {
+      cnyPrice = parseFloat(m.customPrice);
+      isCustom = true;
+      if (m.priceType === "按量") {
+        cnyInput = cnyPrice;
+        cnyOutput = 0; 
+      } else {
+        cnyInput = cnyPrice;
+        cnyOutput = 0;
+      }
+      return { ...m, displayGroupRatio: ratioInfo.ratio, isWarning: false, cnyInput, cnyOutput, cnyPrice, displayRawInput: 0, displayRawOutput: 0, isCustom };
+    }
     
     if (m.priceType === "按量") {
       const rawInWithGroup = m.rawInput * ratioInfo.ratio;
       const rawOutWithGroup = m.rawOutput * ratioInfo.ratio;
       cnyInput = rawInWithGroup * siteRate; cnyOutput = rawOutWithGroup * siteRate; cnyPrice = cnyInput;
-      return { ...m, displayGroupRatio: ratioInfo.ratio, isWarning: ratioInfo.isWarning, cnyInput, cnyOutput, cnyPrice, displayRawInput: rawInWithGroup, displayRawOutput: rawOutWithGroup };
+      return { ...m, displayGroupRatio: ratioInfo.ratio, isWarning: ratioInfo.isWarning, cnyInput, cnyOutput, cnyPrice, displayRawInput: rawInWithGroup, displayRawOutput: rawOutWithGroup, isCustom };
     } else {
       const rawPriceWithGroup = m.rawInput * ratioInfo.ratio;
       cnyInput = rawPriceWithGroup * siteRate; cnyPrice = cnyInput;
-      return { ...m, displayGroupRatio: ratioInfo.ratio, isWarning: ratioInfo.isWarning, cnyInput, cnyOutput: 0, cnyPrice, displayRawInput: rawPriceWithGroup, displayRawOutput: 0 };
+      return { ...m, displayGroupRatio: ratioInfo.ratio, isWarning: ratioInfo.isWarning, cnyInput, cnyOutput: 0, cnyPrice, displayRawInput: rawPriceWithGroup, displayRawOutput: 0, isCustom };
     }
   });
 
@@ -914,10 +924,11 @@ function renderModelList() {
   wrap.innerHTML = renderList.map(m => {
     const warnClass = m.isWarning ? "warning" : "";
     const tagTitle = m.isWarning ? "接口倍率与手动设定冲突，点击查看" : "点击修改分组倍率";
-    
-    let html = `<div class="model-card" onclick="openModelDrawer('${m.siteId}')">
+    const customTag = m.isCustom ? `<span style="background:var(--accent);color:#fff;font-size:10px;padding:2px 4px;border-radius:4px;margin-left:4px;">手动价</span>` : '';
+
+    let html = `<div class="model-card" onclick="openModelDrawer('${m.siteId}', '${m.id}')">
       <div class="model-info">
-        <div class="model-name">${esc(m.modelName)}</div>
+        <div class="model-name">${esc(m.modelName)} ${customTag}</div>
         <div class="model-meta">
           ${esc(m.siteName)} | ${m.priceType}
           <span class="group-tag ${warnClass}" onclick="event.stopPropagation(); openGroupRatioModal('${m.siteId}', '${esc(m.siteName)}', '${esc(m.groupName||'默认')}', ${m.apiGroupRatio !== undefined ? m.apiGroupRatio : 'null'})" title="${tagTitle}">
@@ -927,9 +938,13 @@ function renderModelList() {
       </div>
       <div class="model-price" style="text-align:right;">`;
     if (m.priceType === "按量") {
-      html += `输入: ￥${(m.cnyInput || 0).toFixed(4)} / 1M<br>输出: ￥${(m.cnyOutput || 0).toFixed(4)} / 1M<br><span style="font-size:11px;color:#999;font-weight:normal;">(额度: ${m.displayRawInput.toFixed(2)} / ${m.displayRawOutput.toFixed(2)})</span>`;
+      if (m.isCustom) {
+        html += `手动价: ￥${(m.cnyInput || 0).toFixed(4)}<br><span style="font-size:11px;color:#999;font-weight:normal;">(覆盖接口数据)</span>`;
+      } else {
+        html += `输入: ￥${(m.cnyInput || 0).toFixed(4)} / 1M<br>输出: ￥${(m.cnyOutput || 0).toFixed(4)} / 1M<br><span style="font-size:11px;color:#999;font-weight:normal;">(额度: ${m.displayRawInput.toFixed(2)} / ${m.displayRawOutput.toFixed(2)})</span>`;
+      }
     } else {
-      html += `￥${(m.cnyInput || 0).toFixed(4)} / 次<br><span style="font-size:11px;color:#999;font-weight:normal;">(额度: ${m.displayRawInput})</span>`;
+      html += `￥${(m.cnyInput || 0).toFixed(4)} / 次<br><span style="font-size:11px;color:#999;font-weight:normal;">${m.isCustom ? '(手动设定)' : `(额度: ${m.displayRawInput})`}</span>`;
     }
     html += `</div></div>`;
     return html;
@@ -940,9 +955,36 @@ function renderModelList() {
   }
 }
 
-window.openModelDrawer = (siteId) => {
+window.openModelDrawer = (siteId, modelId) => {
   const s = state.sites.find(x => x.id === siteId); if (!s) return;
   const tags = (s.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+  
+  let customPriceHtml = "";
+  let deleteModelBtn = "";
+  let deleteSiteModelsBtn = "";
+
+  if (modelId) {
+    const m = state.modelPrices.find(x => x.id === modelId);
+    if (m) {
+      const currentPrice = (m.customPrice !== undefined && m.customPrice !== null) ? m.customPrice : "";
+      customPriceHtml = `
+        <div class="field" style="margin-top:16px; border-top:1px dashed #eee; padding-top:16px;">
+          <label style="color:var(--accent); font-weight:600;">手动修改此模型价格（留空恢复默认）</label>
+          <input type="number" id="m-custom-price" value="${currentPrice}" placeholder="输入人民币价格，如 0.05" style="width:100%; padding:10px; border:1.5px solid var(--border); border-radius:var(--radius);">
+        </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="btn danger" onclick="deleteModel('${modelId}')">🗑️ 删除此模型</button>
+          <button class="btn primary" id="btnSaveCustomPrice" data-modelid="${modelId}">保存改价</button>
+        </div>
+      `;
+    }
+    deleteSiteModelsBtn = `
+      <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #eee;">
+        <button class="btn danger" style="width:100%;" onclick="deleteAllSiteModels('${siteId}')">🗑️ 清空该站点所有模型</button>
+      </div>
+    `;
+  }
+
   showModal(`
     <h3>来源站点</h3>
     <div class="card" style="margin-bottom:16px;">
@@ -954,8 +996,46 @@ window.openModelDrawer = (siteId) => {
         <button class="btn" onclick="copyText('${esc(s.invite)}')">复制链接</button>
       </div>
     </div>
-    <div class="btn-row"><button class="btn" onclick="closeModal()">关闭</button></div>
+    ${customPriceHtml}
+    ${deleteSiteModelsBtn}
+    <div class="btn-row" style="margin-top:20px;"><button class="btn" onclick="closeModal()">关闭</button></div>
   `);
+
+  if (modelId) {
+    const btnSave = document.getElementById("btnSaveCustomPrice");
+    if (btnSave) {
+      btnSave.onclick = () => {
+        const val = document.getElementById("m-custom-price").value.trim();
+        const idx = state.modelPrices.findIndex(x => x.id === modelId);
+        if (idx >= 0) {
+          if (val === "") delete state.modelPrices[idx].customPrice;
+          else state.modelPrices[idx].customPrice = val;
+          store.savePrices(state.modelPrices);
+          closeModal();
+          renderModelList();
+          toast("价格已更新");
+        }
+      };
+    }
+  }
+};
+
+window.deleteModel = (modelId) => {
+  if (!confirm("确定删除此模型？")) return;
+  state.modelPrices = state.modelPrices.filter(x => x.id !== modelId);
+  store.savePrices(state.modelPrices);
+  closeModal();
+  renderModelList();
+  toast("模型已删除");
+};
+
+window.deleteAllSiteModels = (siteId) => {
+  if (!confirm("⚠️ 确定要清空此站点的所有模型价格吗？")) return;
+  state.modelPrices = state.modelPrices.filter(x => x.siteId !== siteId);
+  store.savePrices(state.modelPrices);
+  closeModal();
+  renderModelList();
+  toast("该站点模型已全部清空");
 };
 
 window.updateFetchDrawerUI = () => {
@@ -1089,8 +1169,18 @@ window.executeFetchPrices = async () => {
     } catch (e) { failCount++; }
   }
 
+  // 合并价格时，保留用户手动修改过的价格 (customPrice)
+  const newPricesWithCustom = newPrices.map(np => {
+    const old = state.modelPrices.find(op => op.id === np.id);
+    if (old && old.customPrice !== undefined) {
+      np.customPrice = old.customPrice;
+    }
+    return np;
+  });
+
   const remainPrices = state.modelPrices.filter(p => !successIds.includes(p.siteId));
-  state.modelPrices = [...remainPrices, ...newPrices];
+  state.modelPrices = [...remainPrices, ...newPricesWithCustom];
+  
   store.savePrices(state.modelPrices); renderModelList();
   btn.textContent = "↻ 更新价格"; btn.disabled = false;
   
