@@ -85,20 +85,12 @@ async function init() {
   state.modelPrices = store.getPrices();
   state.customGroupRatios = store.getCustomRatios(); 
   
-  // 2. 优先使用本地缓存的 REGISTRY 数据渲染，实现秒开
-  const cachedReg = store.getRegistryCache();
-  if (cachedReg) {
-    REGISTRY = cachedReg;
-  } else {
-    // 没有缓存则尝试读包内数据
-    try {
-      const res = await fetch('./registry.json');
-      if (res.ok) {
-        REGISTRY = await res.json();
-        store.saveRegistryCache(REGISTRY);
-      }
-    } catch(e) {}
-  }
+// 2. 优先使用本地缓存的 REGISTRY 数据渲染，实现秒开
+const cachedReg = store.getRegistryCache();
+if (cachedReg) {
+  REGISTRY = cachedReg;
+}
+// 删掉了读取包内数据的兜底，强制首次必须联网拉线上数据
 
   // 处理老数据兼容
   if (REGISTRY.contact && !Array.isArray(REGISTRY.contact)) {
