@@ -25,24 +25,23 @@ jobs:
         java-version: '17'
 
     - name: Install Capacitor
-  run: |
-    npm install
+      run: |
+        npm install
 
-    # 👇 在 npm install 之后，插入这个“准备 Web 资源”的步骤
     - name: Prepare Web Assets for Capacitor
-  run: |
-    mkdir -p www
-    cp index.html www/
-    cp manifest.json www/
-    cp sw.js www/
-    cp registry.json www/
-    cp -r css www/
-    cp -r js www/
+      run: |
+        mkdir -p www
+        cp index.html www/
+        cp manifest.json www/
+        cp sw.js www/
+        cp registry.json www/
+        cp -r css www/
+        cp -r js www/
 
     - name: Add Android Platform and Sync
-  run: |
-    npx cap add android
-    npx cap sync android
+      run: |
+        npx cap add android
+        npx cap sync android
 
     - name: Build Debug APK
       run: |
