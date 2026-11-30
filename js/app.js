@@ -76,7 +76,16 @@ function fallbackCopy(text) {
 
 async function init() {
   try { 
-    const res = await fetch('./registry.json'); 
+    // 默认固定拉取小号（正式仓库）的地址
+    let registryUrl = 'https://你的小号用户名.github.io/你的小号仓库名/registry.json';
+    
+    // 检查本地是否开启了测试环境覆盖（隐藏入口用）
+    const overrideUrl = localStorage.getItem('axc_registry_override');
+    if (overrideUrl) registryUrl = overrideUrl;
+    
+    let res = await fetch(registryUrl + '?_=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) res = await fetch('./registry.json'); // 失败降级包内
+    
     if (res.ok) {
       REGISTRY = await res.json();
       if (REGISTRY.contact && !Array.isArray(REGISTRY.contact)) {
@@ -1141,8 +1150,8 @@ function openSettings() {
     { name: '深色', val: 'dark' },
     { name: '浅色', val: 'light' }
   ];
-  const appVersion = "v1.2.2"; 
-  const cacheVersion = "v1.2.2"; 
+  const appVersion = "v1.2.3"; 
+  const cacheVersion = "v1.2.3"; 
   
   const textColorHtml = textColors.map(c => `
     <div class="text-color-opt ${temp.textMode === c.val ? 'active' : ''}" data-textmode="${c.val}">${c.name}</div>
@@ -1204,7 +1213,7 @@ function openSettings() {
     </div>
     
     <div style="text-align:center; font-size:11px; color:var(--text-2); margin-top:20px; opacity:0.7; line-height:1.8;">
-      API小仓库 ${appVersion} (缓存:${cacheVersion})<br>
+      <span id="hiddenVersionTrigger">藏山 ${appVersion}</span><br>
       设计者：<span onclick="showContactModal()" style="color:var(--accent); cursor:pointer; text-decoration:underline;">漆岐</span>
     </div>
     
@@ -1416,6 +1425,49 @@ function openSettings() {
     closeModal();
     toast("保存成功");
   };
+// ===== 隐藏环境切换逻辑（连点5次版本号触发） =====
+let clickCount = 0;
+let clickTimer = null;
+const versionTrigger = document.getElementById("hiddenVersionTrigger");
+if (versionTrigger) {
+  versionTrigger.onclick = () => {
+    clickCount++;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(() => { clickCount = 0; }, 1000); 
+    
+    if (clickCount >= 5) {
+      clickCount = 0;
+      const currentOverride = localStorage.getItem('axc_registry_override') || '';
+      showModal(`
+        <h3>开发者环境切换</h3>
+        <div style="font-size:13px; margin-bottom:12px; line-height:1.6;">
+          当前拉取地址：<br>
+          <span style="color:var(--accent); word-break:break-all;">${currentOverride || '默认（正式环境）'}</span>
+        </div>
+        <div class="field">
+          <label>自定义测试地址（清空并保存则恢复正式环境）</label>
+          <input type="text" id="dev-env-url" value="${currentOverride}" placeholder="填写大号测试仓库的地址" style="width:100%; padding:8px; border:1.5px solid var(--border); border-radius:6px;">
+        </div>
+        <div class="btn-row" style="margin-top:20px;">
+          <button class="btn" onclick="closeModal()">取消</button>
+          <button class="btn primary" id="btnSaveDevEnv">保存并刷新</button>
+        </div>
+      `);
+      
+      document.getElementById("btnSaveDevEnv").onclick = () => {
+        const newUrl = document.getElementById("dev-env-url").value.trim();
+        if (newUrl) {
+          localStorage.setItem('axc_registry_override', newUrl);
+          toast("已切至测试环境");
+        } else {
+          localStorage.removeItem('axc_registry_override');
+          toast("已恢复正式环境");
+        }
+        setTimeout(() => window.location.reload(), 1000);
+      };
+    }
+  };
+}
 }
 
 function openManageSettings(type, tempSettings) {
