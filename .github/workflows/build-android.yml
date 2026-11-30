@@ -26,12 +26,6 @@ jobs:
         distribution: 'zulu'
         java-version: '17'
 
-    # 1. 先把钥匙从保险柜拿出来，放到临时位置
-    - name: Setup Keystore
-      run: |
-        mkdir -p ~/.android
-        echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
-
     - name: Install Capacitor
       run: |
         npm install
@@ -51,11 +45,10 @@ jobs:
         npx cap add android
         npx cap sync android
 
-    # 2. 最核心的一步：强行用我们的钥匙，覆盖掉 Android 工程里自带的随机钥匙
-    - name: Force Replace Keystore
+    # 👇 核心修复：直接覆盖 Capacitor 自己生成的钥匙！
+    - name: Overwrite Capacitor Default Keystore
       run: |
-        cp ~/.android/debug.keystore android/app/debug.keystore
-        cp ~/.android/debug.keystore android/debug.keystore || true
+        echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > android/app/debug.keystore
 
     - name: Build Debug APK
       run: |
