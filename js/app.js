@@ -112,12 +112,27 @@ async function init() {
 
 async function checkAppUpdate(isManual = false) {
   try {
-    const repoOwner = 'moonlight-72'; 
-    const repoName = 'API-warehouse';
+    let repoOwner = 'moonlight-72'; // 默认查小号
+    let repoName = 'API-warehouse';
+    
+    // 核心逻辑：从你填写的测试地址中，自动提取用户名和仓库名
+    const overrideUrl = localStorage.getItem('axc_registry_override');
+    if (overrideUrl) {
+      try {
+        const u = new URL(overrideUrl);
+        // 提取类似 1435398813yutang-blip
+        const hostParts = u.hostname.split('.');
+        if (hostParts.length >= 3 && hostParts[1] === 'github') {
+          repoOwner = hostParts[0]; 
+          // 提取类似 API-warehouse
+          const pathParts = u.pathname.split('/').filter(Boolean);
+          if (pathParts.length > 0) repoName = pathParts[0]; 
+        }
+      } catch (e) {}
+    }
 
     const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/releases/latest`);
     if (!res.ok) {
-      // 如果返回 404，说明线上还没有生成过任何 Release
       if (isManual) toast("当前暂无线上发行版或网络异常");
       return;
     }
