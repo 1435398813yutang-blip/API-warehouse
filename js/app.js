@@ -127,7 +127,7 @@ async function init() {
 // 静默拉取最新数据
 async function fetchLatestRegistry(showPopup = true) {
   try {
-    let registryUrl = 'https://你的小号用户名.github.io/你的小号仓库名/registry.json'; // 默认正式地址
+    let registryUrl = 'https://moonlight-72.github.io/API-warehouse/registry.json'; // 默认正式地址
     const overrideUrl = localStorage.getItem('axc_registry_override');
     if (overrideUrl) registryUrl = overrideUrl;
     
