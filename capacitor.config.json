@@ -1,0 +1,8 @@
+{
+  "appId": "com.cangshan.app",
+  "appName": "藏山",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  }
+}
