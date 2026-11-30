@@ -1076,6 +1076,7 @@ function openSettings() {
   const textColorHtml = textColors.map(c => `<div class="text-color-opt ${temp.textMode === c.val ? 'active' : ''}" data-textmode="${c.val}">${c.name}</div>`).join("");
 
   const mask = document.getElementById("modalMask");
+  mask.classList.add("show");
   mask.style.background = "var(--bg)";
   mask.style.alignItems = "flex-start";
   const box = document.getElementById("modalBox");
