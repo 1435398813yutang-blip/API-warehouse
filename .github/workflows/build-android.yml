@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # 👈 新增：允许机器人发布 Release
+      contents: write
 
     steps:
     - name: Checkout Source
@@ -26,6 +26,7 @@ jobs:
         distribution: 'zulu'
         java-version: '17'
 
+    # 👇 从保险箱取出固定的钥匙，放到默认位置，Gradle 会自动读取
     - name: Setup Keystore
       run: |
         mkdir -p ~/.android
@@ -49,10 +50,6 @@ jobs:
       run: |
         npx cap add android
         npx cap sync android
-        # 强行覆盖固定签名路径
-        cd android/app
-        sed -i 's|signingConfigs {|signingConfigs {\n        release {\n            storeFile file(System.getProperty("user.home") + "/.android/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }|' build.gradle
-        sed -i 's|buildTypes {|buildTypes {\n        debug {\n            signingConfig signingConfigs.release\n        }|' build.gradle
 
     - name: Build Debug APK
       run: |
@@ -60,10 +57,10 @@ jobs:
         chmod +x gradlew
         ./gradlew assembleDebug
 
-    # 👇 新增：自动发布到 Release 供 App 下载
+    # 👇 自动发布到 Release
     - name: Create Release
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: "v1.2.3" # 每次更新版本，这里要跟着改
+        tag_name: "v1.2.3"
         name: "藏山 v1.2.3"
         files: android/app/build/outputs/apk/debug/app-debug.apk
