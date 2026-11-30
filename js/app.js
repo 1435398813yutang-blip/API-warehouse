@@ -46,7 +46,7 @@ const state = {
 };
 
 let currentSettingsTemp = null;
-const APP_VERSION = "v1.2.3"; // 👈 App 当前版本号，每次更新记得改
+const APP_VERSION = "v1.2.3"; // 👈 App 当前版本号
 
 function uid() { return "s_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function todayStr() { const d = new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
@@ -112,28 +112,34 @@ async function init() {
   setTimeout(checkAppUpdate, 2000);
 }
 
-// 检查 App 版本更新
+// 👇 智能检查 App 版本更新（动态判断大小号）
 async function checkAppUpdate(isManual = false) {
   try {
-    // 这里用 GitHub Releases 的 API 查最新版本
-    const res = await fetch('https://api.github.com/repos/你的大号用户名/你的大号仓库名/releases/latest');
+    let repoOwner = 'moonlight-72'; // 默认查小号
+    let repoName = 'API-warehouse';
+    
+    // 如果切换到了大号测试环境，自动去查大号的更新
+    const overrideUrl = localStorage.getItem('axc_registry_override');
+    if (overrideUrl && overrideUrl.includes('1435398813yutang-blip')) {
+      repoOwner = '1435398813yutang-blip';
+    }
+
+    const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/releases/latest`);
     if (!res.ok) {
-      if (isManual) toast("检查更新失败：网络错误");
+      if (isManual) toast("检查更新失败：网络错误或暂无发布版");
       return;
     }
     const data = await res.json();
     const latestVersion = data.tag_name; // 比如 "v1.2.4"
     
     if (latestVersion !== APP_VERSION) {
-      // 有新版本
-      const downloadUrl = data.assets[0].browser_download_url; // 获取 APK 下载直链
+      const downloadUrl = data.assets[0].browser_download_url; 
       showUpdateDialog(latestVersion, downloadUrl);
     } else {
       if (isManual) toast("当前已是最新版本");
     }
   } catch (e) {
     if (isManual) toast("检查更新出错");
-    console.warn("检查更新失败", e);
   }
 }
 
@@ -152,7 +158,7 @@ function showUpdateDialog(newVer, downloadUrl) {
 
 async function fetchLatestRegistry(showPopup = true) {
   try {
-    let registryUrl = 'https://你的小号用户名.github.io/你的小号仓库名/registry.json'; 
+    let registryUrl = 'https://moonlight-72.github.io/API-warehouse/registry.json'; 
     const overrideUrl = localStorage.getItem('axc_registry_override');
     if (overrideUrl) registryUrl = overrideUrl;
     
@@ -1064,7 +1070,7 @@ document.getElementById("btnFetchPrices").onclick = () => {
 
 document.getElementById("modelSearchInput").oninput = e => { state.modelSearch = e.target.value; renderModelList(); };
 
-// 👇 修改为全屏页面逻辑
+// 👇 全屏设置页
 function openSettings() {
   if (!currentSettingsTemp) currentSettingsTemp = JSON.parse(JSON.stringify(state.settings)); 
   const temp = currentSettingsTemp;
@@ -1074,7 +1080,6 @@ function openSettings() {
   
   const textColorHtml = textColors.map(c => `<div class="text-color-opt ${temp.textMode === c.val ? 'active' : ''}" data-textmode="${c.val}">${c.name}</div>`).join("");
 
-  // 注意这里：class 加了 full-screen，让 CSS 全屏覆盖
   const mask = document.getElementById("modalMask");
   mask.style.background = "var(--bg)";
   mask.style.alignItems = "flex-start";
@@ -1123,7 +1128,6 @@ function openSettings() {
       <input type="file" id="s-file" accept="application/json" style="display:none">
     </div>
     
-    <!-- 👇 新增：检查更新按钮 -->
     <div class="settings-section" style="text-align:center; margin-top: 30px;">
       <button class="btn" id="s-check-update" style="width:100%; border-color:var(--accent); color:var(--accent);">检查更新</button>
       <div style="font-size:11px; color:var(--text-2); margin-top:12px; opacity:0.7;">
@@ -1137,7 +1141,6 @@ function openSettings() {
   `;
   
   document.getElementById("s-check-update").onclick = () => checkAppUpdate(true);
-
   document.getElementById("s-manage-groups").onclick = () => openManageSettings('group', temp);
   document.getElementById("s-manage-tags").onclick = () => openManageSettings('tag', temp);
   document.getElementById("btnShowTutorial").onclick = showTutorial;
@@ -1368,12 +1371,10 @@ function showTutorial() {
   `);
 }
 
-// 修复全屏页面的关闭逻辑
 function showModal(html) { 
   const mask = document.getElementById("modalMask"); 
   document.getElementById("modalBox").innerHTML = html; 
   mask.classList.add("show"); 
-  // 如果不是全屏设置页，恢复默认弹窗样式
   if (!document.getElementById("s-save")) {
     mask.style.background = "rgba(0,0,0,.3)";
     mask.style.alignItems = "flex-end";
@@ -1389,7 +1390,6 @@ function closeModal(isSettings = false) {
   mask.classList.remove("show"); 
   document.getElementById("modalBox").innerHTML = ""; 
   if (isSettings) {
-    // 恢复默认状态防止影响其他弹窗
     mask.style.background = "rgba(0,0,0,.3)";
     mask.style.alignItems = "flex-end";
     const box = document.getElementById("modalBox");
