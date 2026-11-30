@@ -1083,7 +1083,7 @@ function openSettings() {
   box.style.borderRadius = "0";
   box.style.maxHeight = "100vh";
   box.style.height = "100vh";
-  box.style.padding = "16px";
+  box.style.padding = "16px 16px 0 16px";
 
   box.innerHTML = `
     <h3 style="margin-bottom:20px;">设置</h3>
@@ -1133,7 +1133,7 @@ function openSettings() {
     </div>
     
     <div class="btn-row" style="margin-top: 20px;"><button class="btn danger" id="s-clear-data" style="width:100%;">清空所有数据</button></div>
-    <div class="btn-row" style="position:sticky; bottom:0; background:var(--bg); padding:12px 0; z-index:10; margin-top:16px; border-top:1px solid var(--border);"><button class="btn" id="s-close">关闭</button><button class="btn primary" id="s-save">保存设置</button></div>
+    <div class="btn-row" style="position:sticky; bottom:0; background:var(--bg); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); z-index:10; margin:16px -16px 0 -16px; border-top:1px solid var(--border);"><button class="btn" id="s-close">关闭</button><button class="btn primary" id="s-save">保存设置</button></div>
   `;
   
   document.getElementById("s-check-update").onclick = () => checkAppUpdate(true);
