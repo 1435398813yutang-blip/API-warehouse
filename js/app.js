@@ -112,17 +112,12 @@ async function init() {
   setTimeout(checkAppUpdate, 2000);
 }
 
-// 👇 智能检查 App 版本更新（动态判断大小号）
+// 👇 智能检查 App 版本更新（代码中彻底抹除测试版痕迹）
 async function checkAppUpdate(isManual = false) {
   try {
-    let repoOwner = 'moonlight-72'; // 默认查小号
-    let repoName = 'API-warehouse';
-    
-    // 如果切换到了大号测试环境，自动去查大号的更新
-    const overrideUrl = localStorage.getItem('axc_registry_override');
-    if (overrideUrl && overrideUrl.includes('1435398813yutang-blip')) {
-      repoOwner = '1435398813yutang-blip';
-    }
+    // 永远只查正式仓库的更新
+    const repoOwner = 'moonlight-72'; 
+    const repoName = 'API-warehouse';
 
     const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/releases/latest`);
     if (!res.ok) {
