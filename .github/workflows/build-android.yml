@@ -46,16 +46,22 @@ jobs:
         npx cap sync android
         npx capacitor-assets generate --android
 
-    # 👇 核心：清洗、验证、强行覆盖钥匙（千万别删这几步）
-    - name: Force Inject Fixed Keystore
+    # 👇 终极修复：双管齐下，系统目录和工程目录都放上咱们的钥匙
+    - name: Force Inject Fixed Keystore (Dual Path)
       run: |
         CLEAN_BASE64=$(echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\n\r ')
+        
+        # 1. 放进系统目录
+        mkdir -p ~/.android
+        echo "$CLEAN_BASE64" | base64 -d > ~/.android/debug.keystore
+        
+        # 2. 放进工程目录
         echo "$CLEAN_BASE64" | base64 -d > android/app/debug.keystore
         
         SIZE=$(stat -c%s android/app/debug.keystore)
         echo "Keystore 文件大小: $SIZE 字节"
         if [ "$SIZE" -lt 1000 ]; then
-          echo "❌ 错误: Keystore 文件太小，说明解码失败，请检查 GitHub Secrets！"
+          echo "❌ 错误: Keystore 文件太小，请检查 GitHub Secrets！"
           exit 1
         fi
 
