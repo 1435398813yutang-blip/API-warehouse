@@ -44,46 +44,12 @@ jobs:
       run: |
         npx cap add android
         npx cap sync android
+        npx capacitor-assets generate --android
 
-    # 👇 核心修复 1：清洗乱码、验证大小、强行替换底层钥匙
-    - name: Force Inject Fixed Keystore
+    # 👇 核心修复：直接覆盖 Capacitor 自己生成的钥匙！
+    - name: Overwrite Capacitor Default Keystore
       run: |
-        # 清洗 base64 里的所有换行和空格，防止损坏
-        CLEAN_BASE64=$(echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\n\r ')
-        echo "$CLEAN_BASE64" | base64 -d > android/app/debug.keystore
-        
-        # 检查文件大小，如果小于 1000 字节，说明解码失败，直接报错阻止打包
-        SIZE=$(stat -c%s android/app/debug.keystore)
-        echo "Keystore 文件大小: $SIZE 字节"
-        if [ "$SIZE" -lt 1000 ]; then
-          echo "❌ 错误: Keystore 文件太小，说明解码失败，请检查 GitHub Secrets！"
-          exit 1
-        fi
-
-    # 👇 核心修复 2：用 Python 强行修改 build.gradle，强迫它必须用我们塞进去的钥匙
-    - name: Inject Keystore Config to Gradle
-      run: |
-        python3 -c "
-        with open('android/app/build.gradle', 'r') as f:
-            content = f.read()
-        config = '''
-            signingConfigs {
-                debug {
-                    storeFile file('debug.keystore')
-                    storePassword 'android'
-                    keyAlias 'androiddebugkey'
-                    keyPassword 'android'
-                }
-            }
-            buildTypes {
-                debug {
-                    signingConfig signingConfigs.debug
-                }
-        '''
-        content = content.replace('    buildTypes {', config)
-        with open('android/app/build.gradle', 'w') as f:
-            f.write(content)
-        "
+        echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > android/app/debug.keystore
 
     - name: Build Debug APK
       run: |
