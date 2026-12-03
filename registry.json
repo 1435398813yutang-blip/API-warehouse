@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-03",
   "notice": [
     {
       "date": "2026-11-12",
@@ -109,6 +109,12 @@
       "title": "收录站点变动",
       "content": "【变动】\n芋头饭：开注册，持续到12.2\n萨摩耶耶、stone、初恋、幸运熊、dragon、大米饭：开注册（幸运熊下午两点左右关）\n双子星：签到暂停，作为群内福利\n\n\n【新增】\n有签到：哈吉米",
       "isPinned": false
+    },
+    {
+      "date": "2026-12-03",
+      "title": "收录站点变动",
+      "content": "【变动】\n幸运熊：开注册\n\n【新增】\n付费站：桃子、Nan code\n有签到：折光\n大型渠道：硅基流动、Agnes",
+      "isPinned": false
     }
   ],
   "contact": [
@@ -131,7 +137,8 @@
     "有签到",
     "限制签到",
     "生图站",
-    "未分组"
+    "未分组",
+    "大型渠道"
   ],
   "presetTags": [
     "试吃",
@@ -1651,6 +1658,63 @@
         "新增"
       ],
       "note": "QQ群301531092，试吃1需要进群找机器人领，有福利分组，有生图"
+    },
+    {
+      "id": "r_1796189414446",
+      "name": "硅基流动",
+      "invite": "https://cloud.siliconflow.cn/i/84qypX1n",
+      "group": "大型渠道",
+      "tags": [
+        "常用",
+        "新增"
+      ],
+      "note": "向量记忆常用有免费模型（BAAI/bge-m3）"
+    },
+    {
+      "id": "r_1796189725073",
+      "name": "Agnes",
+      "invite": "https://www.agnes-ai.com/",
+      "group": "大型渠道",
+      "tags": [
+        "常用",
+        "新增"
+      ],
+      "note": "识图常用有免费模型（2.5flash）"
+    },
+    {
+      "id": "r_1796273899435",
+      "name": "桃子",
+      "invite": "https://54bbm.54-bbm.win/register?aff=T46U77N2KX34",
+      "group": "付费站",
+      "tags": [
+        "试吃",
+        "生图",
+        "新增"
+      ],
+      "note": "QQ群1108147315，试吃进群找机器人领取，有生图"
+    },
+    {
+      "id": "r_1796274542053",
+      "name": "折光",
+      "invite": "https://zheguang.top/register?aff=UXPPZNVWH72Z",
+      "group": "有签到",
+      "tags": [
+        "试吃",
+        "新增"
+      ],
+      "note": "试吃1，签到固定1"
+    },
+    {
+      "id": "r_1796274887041",
+      "name": "Nan code",
+      "invite": "https://apinan.cn/sign-up?aff=umx1",
+      "group": "付费站",
+      "tags": [
+        "试吃",
+        "生图",
+        "新增"
+      ],
+      "note": "QQ群1109956901，试吃2，进群再领额外额度，有生图"
     }
   ]
 }
